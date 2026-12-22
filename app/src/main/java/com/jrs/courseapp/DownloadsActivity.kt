@@ -1,19 +1,21 @@
 package com.jrs.courseapp
 
+import android.Manifest
 import android.app.AlertDialog
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.text.TextUtils
 import android.view.Gravity
-import android.view.View
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Observer
 import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
@@ -30,33 +32,60 @@ import java.util.Locale
 class DownloadsActivity : AppCompatActivity() {
     private lateinit var body: LinearLayout
     private val workManager by lazy { WorkManager.getInstance(this) }
-    private val queueName = "jrs_mantra_download_queue"
     private val dateFmt = SimpleDateFormat("MMM d", Locale.US)
-    private val observer = Observer<List<WorkInfo>> { render(it ?: emptyList()) }
+    private var lastWorkInfos: List<WorkInfo> = emptyList()
+    private val observer = Observer<List<WorkInfo>> {
+        lastWorkInfos = (it ?: emptyList()).sortedByDescending { info ->
+            when (info.state) {
+                WorkInfo.State.RUNNING -> 4
+                WorkInfo.State.ENQUEUED -> 3
+                WorkInfo.State.FAILED -> 2
+                WorkInfo.State.CANCELLED -> 1
+                else -> 0
+            }
+        }
+        render(lastWorkInfos)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        WindowCompat.setDecorFitsSystemWindows(window, true)
-        window.statusBarColor = Ui.surface
-        WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = true
+        Ui.applyTheme(this)
+        requestNotificationPermissionIfNeeded()
 
         val root = Ui.page(this)
-        root.addView(Ui.header(this, "Offline Downloads", "Queue  •  Progress  •  Saved lessons", ::finish))
+        root.addView(Ui.header(this, "Offline Downloads", "Parallel fast downloads  •  Saved files", ::finish))
 
         body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(Ui.dp(this@DownloadsActivity, 16f), Ui.dp(this@DownloadsActivity, 16f), Ui.dp(this@DownloadsActivity, 16f), Ui.dp(this@DownloadsActivity, 28f))
+            setPadding(
+                Ui.dp(this@DownloadsActivity, 16f),
+                Ui.dp(this@DownloadsActivity, 16f),
+                Ui.dp(this@DownloadsActivity, 16f),
+                Ui.dp(this@DownloadsActivity, 28f)
+            )
         }
         root.addView(Ui.scroll(this, body), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
 
-        workManager.getWorkInfosForUniqueWorkLiveData(queueName).observe(this, observer)
+        // Observe ALL downloads tagged "jrs_download" so multiple parallel jobs never collide or restart!
+        workManager.getWorkInfosByTagLiveData("jrs_download").observe(this, observer)
         if (savedInstanceState == null && intent.hasExtra("downloadUrl")) {
             enqueueFromIntent()
         }
     }
 
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED
+            ) {
+                ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 101)
+            }
+        }
+    }
+
     private fun enqueueDownload(url: String, token: String, title: String, fileName: String, isPdf: Boolean) {
+        val uniqueName = "jrs_dl_${AppConfig.stableHash(url.substringBefore('?'))}"
         val data = workDataOf(
             "url" to url,
             "token" to token,
@@ -76,7 +105,35 @@ class DownloadsActivity : AppCompatActivity() {
             .addTag("jrs_file:$fileName")
             .addTag("jrs_pdf:$isPdf")
             .build()
-        workManager.beginUniqueWork(queueName, ExistingWorkPolicy.APPEND_OR_REPLACE, request).enqueue()
+
+        // ExistingWorkPolicy.KEEP prevents restarting an already-running download when reopening!
+        workManager.enqueueUniqueWork(uniqueName, ExistingWorkPolicy.KEEP, request)
+    }
+
+    private fun retryDownload(url: String, token: String, title: String, fileName: String, isPdf: Boolean) {
+        val uniqueName = "jrs_dl_${AppConfig.stableHash(url.substringBefore('?'))}"
+        val data = workDataOf(
+            "url" to url,
+            "token" to token,
+            "title" to title,
+            "fileName" to fileName,
+            "isPdf" to isPdf
+        )
+        val networkType = if (CourseCache.isWifiOnly(this)) NetworkType.UNMETERED else NetworkType.CONNECTED
+        val constraints = Constraints.Builder().setRequiredNetworkType(networkType).build()
+        val request = OneTimeWorkRequestBuilder<DownloadWorker>()
+            .setConstraints(constraints)
+            .setInputData(data)
+            .addTag("jrs_download")
+            .addTag("jrs_title:$title")
+            .addTag("jrs_url:$url")
+            .addTag("jrs_token:$token")
+            .addTag("jrs_file:$fileName")
+            .addTag("jrs_pdf:$isPdf")
+            .build()
+
+        // REPLACE on explicit Retry keeps all .work_* chunk/segment files on disk and skips finished parts!
+        workManager.enqueueUniqueWork(uniqueName, ExistingWorkPolicy.REPLACE, request)
     }
 
     private fun enqueueFromIntent() {
@@ -107,23 +164,37 @@ class DownloadsActivity : AppCompatActivity() {
         val totalBytes = files.sumOf { it.length() }
         val activeCount = infos.count { it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.ENQUEUED }
 
-        // Storage Summary + Wi-Fi-only toggle card
-        val summaryCard = Ui.card(this, 14)
-        summaryCard.addView(Ui.label(this, "${AppConfig.formatBytes(totalBytes)} used offline", 16f, Ui.ink, bold = true))
-        summaryCard.addView(Ui.label(this, "${files.size} saved files  •  $activeCount in queue", 12.5f, Ui.muted).apply {
-            setPadding(0, Ui.dp(this@DownloadsActivity, 2f), 0, Ui.dp(this@DownloadsActivity, 10f))
-        })
-        summaryCard.addView(Ui.divider(this))
+        // Modern Storage Summary Card
+        val summaryCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Ui.gradientRounded(
+                this@DownloadsActivity,
+                if (Ui.isDark) 0xFF064E3B.toInt() else 0xFF0F766E.toInt(),
+                if (Ui.isDark) 0xFF1E3A8A.toInt() else 0xFF1D4ED8.toInt(),
+                16f
+            )
+            setPadding(
+                Ui.dp(this@DownloadsActivity, 18f),
+                Ui.dp(this@DownloadsActivity, 16f),
+                Ui.dp(this@DownloadsActivity, 18f),
+                Ui.dp(this@DownloadsActivity, 14f)
+            )
+        }
+        summaryCard.addView(Ui.label(this, "${AppConfig.formatBytes(totalBytes)} used offline", 18f, 0xFFFFFFFF.toInt(), bold = true))
+        summaryCard.addView(
+            Ui.label(this, "${files.size} saved files  •  $activeCount active  •  Parallel mode", 12f, 0xFFD1FAE5.toInt()).apply {
+                setPadding(0, Ui.dp(this@DownloadsActivity, 3f), 0, Ui.dp(this@DownloadsActivity, 10f))
+            }
+        )
         val wifiRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, Ui.dp(this@DownloadsActivity, 8f), 0, 0)
         }
         wifiRow.addView(
-            Ui.label(this, "Wi-Fi only downloads", 13.5f, Ui.inkSecondary, bold = true),
+            Ui.label(this, "Wi-Fi only downloads", 13f, 0xFFFFFFFF.toInt(), bold = true),
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         )
-        val wifiSwitch = Switch(this).apply {
+        wifiRow.addView(Switch(this).apply {
             isChecked = CourseCache.isWifiOnly(this@DownloadsActivity)
             setOnCheckedChangeListener { _, checked ->
                 CourseCache.setWifiOnly(this@DownloadsActivity, checked)
@@ -133,8 +204,7 @@ class DownloadsActivity : AppCompatActivity() {
                     Toast.LENGTH_SHORT
                 ).show()
             }
-        }
-        wifiRow.addView(wifiSwitch)
+        })
         summaryCard.addView(wifiRow)
         body.addView(summaryCard)
         body.addView(Ui.space(this, 18))
@@ -154,11 +224,9 @@ class DownloadsActivity : AppCompatActivity() {
         if (finishedCount > 0) {
             queueHeader.addView(TextView(this).apply {
                 text = "Clear finished"
-                textSize = 12f
+                textSize = 12.5f
                 setTextColor(Ui.blue)
-                setOnClickListener {
-                    workManager.pruneWork()
-                }
+                setOnClickListener { workManager.pruneWork() }
             })
         }
         body.addView(queueHeader)
@@ -198,7 +266,7 @@ class DownloadsActivity : AppCompatActivity() {
             val statusColor: Int
             when (info.state) {
                 WorkInfo.State.ENQUEUED -> {
-                    detailParts.add(if (CourseCache.isWifiOnly(this)) "Waiting in queue (Wi-Fi)" else "Waiting in queue")
+                    detailParts.add(if (CourseCache.isWifiOnly(this)) "Waiting for Wi-Fi" else "Starting…")
                     statusColor = Ui.muted
                 }
                 WorkInfo.State.RUNNING -> {
@@ -219,12 +287,12 @@ class DownloadsActivity : AppCompatActivity() {
                     statusColor = Ui.green
                 }
                 WorkInfo.State.FAILED -> {
-                    detailParts.add("Failed • ${info.outputData.getString("error") ?: "Tap Retry"}")
+                    detailParts.add("Failed • ${info.outputData.getString("error") ?: "Tap Resume"}")
                     statusColor = Ui.danger
                 }
                 WorkInfo.State.CANCELLED -> {
-                    detailParts.add("Cancelled")
-                    statusColor = Ui.muted
+                    detailParts.add("Paused / Cancelled (saved parts kept)")
+                    statusColor = Ui.amber
                 }
                 else -> {
                     detailParts.add(info.state.name)
@@ -237,7 +305,7 @@ class DownloadsActivity : AppCompatActivity() {
             topRow.addView(labels)
 
             if (info.state == WorkInfo.State.RUNNING || info.state == WorkInfo.State.ENQUEUED) {
-                topRow.addView(Ui.outlinedAction(this, "Cancel", Ui.danger, Ui.line) {
+                topRow.addView(Ui.outlinedAction(this, "Pause", Ui.amber, Ui.line) {
                     workManager.cancelWorkById(info.id)
                 })
             } else if (info.state == WorkInfo.State.FAILED || info.state == WorkInfo.State.CANCELLED) {
@@ -246,8 +314,8 @@ class DownloadsActivity : AppCompatActivity() {
                     val retryToken = info.tags.firstOrNull { it.startsWith("jrs_token:") }?.removePrefix("jrs_token:").orEmpty()
                     val retryFile = info.tags.firstOrNull { it.startsWith("jrs_file:") }?.removePrefix("jrs_file:") ?: "download.bin"
                     val retryPdf = info.tags.firstOrNull { it.startsWith("jrs_pdf:") }?.removePrefix("jrs_pdf:")?.toBooleanStrictOrNull() ?: false
-                    topRow.addView(Ui.outlinedAction(this, "Retry", Ui.blue, Ui.line) {
-                        enqueueDownload(retryUrl, retryToken, title, retryFile, retryPdf)
+                    topRow.addView(Ui.action(this, "Resume", Ui.blue) {
+                        retryDownload(retryUrl, retryToken, title, retryFile, retryPdf)
                     })
                 }
             }
@@ -265,6 +333,11 @@ class DownloadsActivity : AppCompatActivity() {
                     isIndeterminate = info.state == WorkInfo.State.RUNNING && pct == 0 && total <= 0L
                     layoutParams = LinearLayout.LayoutParams(0, Ui.dp(this@DownloadsActivity, 6f), 1f)
                 }
+                Ui.tintProgressBar(
+                    pb,
+                    if (info.state == WorkInfo.State.SUCCEEDED) Ui.green else Ui.blue,
+                    Ui.line
+                )
                 barRow.addView(pb)
                 barRow.addView(Ui.hSpace(this, 8))
                 barRow.addView(Ui.label(this, "${pct.coerceIn(0, 100)}%", 11.5f, Ui.inkSecondary, bold = true))
@@ -272,7 +345,7 @@ class DownloadsActivity : AppCompatActivity() {
             }
 
             body.addView(card)
-            body.addView(Ui.space(this, 8))
+            body.addView(Ui.space(this, 9))
         }
 
         // Saved Offline Files Section
@@ -299,7 +372,7 @@ class DownloadsActivity : AppCompatActivity() {
                     if (pdf) "▤" else "▶",
                     if (pdf) Ui.plumSoft else Ui.blueSoft,
                     if (pdf) Ui.plum else Ui.blue,
-                    42f
+                    44f
                 )
             )
             val labels = LinearLayout(this).apply {
@@ -343,7 +416,7 @@ class DownloadsActivity : AppCompatActivity() {
                         if (!file.delete()) {
                             Toast.makeText(this, "Could not delete file", Toast.LENGTH_SHORT).show()
                         } else {
-                            render(workManager.getWorkInfosForUniqueWorkLiveData(queueName).value ?: emptyList())
+                            render(lastWorkInfos)
                         }
                     }
                     .setNegativeButton("Cancel", null)
@@ -351,7 +424,7 @@ class DownloadsActivity : AppCompatActivity() {
             })
 
             body.addView(card)
-            body.addView(Ui.space(this, 8))
+            body.addView(Ui.space(this, 9))
         }
     }
 }

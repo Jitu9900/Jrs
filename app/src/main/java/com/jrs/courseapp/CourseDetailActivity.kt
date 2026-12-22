@@ -13,8 +13,6 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import java.io.File
@@ -31,13 +29,11 @@ class CourseDetailActivity : AppCompatActivity() {
     private var rawUrl = ""
     private var currentPath = emptyList<String>()
     private var searchQuery = ""
-    private var typeFilter = "all" // all | video | pdf
+    private var typeFilter = "all"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        WindowCompat.setDecorFitsSystemWindows(window, true)
-        window.statusBarColor = Ui.surface
-        WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = true
+        Ui.applyTheme(this)
 
         courseName = intent.getStringExtra("courseName") ?: "Course"
         rawUrl = intent.getStringExtra("rawUrl").orEmpty()
@@ -63,6 +59,9 @@ class CourseDetailActivity : AppCompatActivity() {
 
     private fun buildUi() {
         val root = Ui.page(this)
+        val dlBtn = Ui.outlinedAction(this, "Downloads", Ui.green, Ui.line) {
+            startActivity(Intent(this, DownloadsActivity::class.java))
+        }
         root.addView(
             Ui.header(
                 this,
@@ -71,24 +70,34 @@ class CourseDetailActivity : AppCompatActivity() {
                 back = {
                     if (currentPath.isNotEmpty()) renderFolder(currentPath.dropLast(1))
                     else finish()
-                }
+                },
+                trailing = dlBtn
             )
         )
 
         val body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(Ui.dp(this@CourseDetailActivity, 16f), Ui.dp(this@CourseDetailActivity, 14f), Ui.dp(this@CourseDetailActivity, 16f), Ui.dp(this@CourseDetailActivity, 28f))
+            setPadding(
+                Ui.dp(this@CourseDetailActivity, 16f),
+                Ui.dp(this@CourseDetailActivity, 14f),
+                Ui.dp(this@CourseDetailActivity, 16f),
+                Ui.dp(this@CourseDetailActivity, 28f)
+            )
         }
 
-        // In-folder search
         val searchInput = EditText(this).apply {
-            hint = "Filter folders or lessons"
+            hint = "Filter folders or lessons…"
             textSize = 14f
             isSingleLine = true
             setTextColor(Ui.ink)
             setHintTextColor(Ui.muted)
             background = Ui.rounded(this@CourseDetailActivity, Ui.surface, 12f, Ui.line, 1f)
-            setPadding(Ui.dp(this@CourseDetailActivity, 14f), Ui.dp(this@CourseDetailActivity, 10f), Ui.dp(this@CourseDetailActivity, 14f), Ui.dp(this@CourseDetailActivity, 10f))
+            setPadding(
+                Ui.dp(this@CourseDetailActivity, 14f),
+                Ui.dp(this@CourseDetailActivity, 10f),
+                Ui.dp(this@CourseDetailActivity, 14f),
+                Ui.dp(this@CourseDetailActivity, 10f)
+            )
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
@@ -109,7 +118,7 @@ class CourseDetailActivity : AppCompatActivity() {
         renderFilterTabs()
 
         status = Ui.label(this, "Loading course content…", 12.5f, Ui.muted).apply {
-            setPadding(0, Ui.dp(this@CourseDetailActivity, 10f), 0, Ui.dp(this@CourseDetailActivity, 6f))
+            setPadding(0, Ui.dp(this@CourseDetailActivity, 10f), 0, Ui.dp(this@CourseDetailActivity, 8f))
         }
         body.addView(status)
 
@@ -120,6 +129,7 @@ class CourseDetailActivity : AppCompatActivity() {
                 Ui.dp(this@CourseDetailActivity, 3f)
             ).apply { bottomMargin = Ui.dp(this@CourseDetailActivity, 8f) }
         }
+        Ui.tintProgressBar(progress, Ui.blue, Ui.line)
         body.addView(progress)
 
         content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -141,24 +151,29 @@ class CourseDetailActivity : AppCompatActivity() {
                 background = Ui.rounded(
                     this@CourseDetailActivity,
                     if (selected) Ui.blue else Ui.surface,
-                    9f,
+                    10f,
                     if (selected) 0 else Ui.line,
                     1f
                 )
-                setPadding(Ui.dp(this@CourseDetailActivity, 14f), Ui.dp(this@CourseDetailActivity, 7f), Ui.dp(this@CourseDetailActivity, 14f), Ui.dp(this@CourseDetailActivity, 7f))
+                setPadding(
+                    Ui.dp(this@CourseDetailActivity, 14f),
+                    Ui.dp(this@CourseDetailActivity, 7f),
+                    Ui.dp(this@CourseDetailActivity, 14f),
+                    Ui.dp(this@CourseDetailActivity, 7f)
+                )
                 setOnClickListener {
                     typeFilter = id
                     renderFilterTabs()
                     if (items.isNotEmpty()) renderFolder(currentPath)
                 }
             }
+            Ui.applyPressAnim(tab)
             filterRow.addView(tab)
             filterRow.addView(Ui.hSpace(this, 8))
         }
     }
 
     private fun loadCourse(force: Boolean) {
-        // Show preloaded/cached data instantly if available
         val cached = CourseCache.getCachedCourse(this, courseName, rawUrl)
         if (cached != null && !force) {
             items.clear()
@@ -215,7 +230,7 @@ class CourseDetailActivity : AppCompatActivity() {
         val q = searchQuery.trim().lowercase()
 
         if (path.isNotEmpty()) {
-            content.addView(Ui.outlinedAction(this, "‹  Back to parent folder", Ui.blue, Ui.line) {
+            content.addView(Ui.outlinedAction(this, "‹  Parent folder", Ui.blue, Ui.line) {
                 renderFolder(path.dropLast(1))
             })
             content.addView(Ui.space(this, 10))
@@ -242,7 +257,8 @@ class CourseDetailActivity : AppCompatActivity() {
         status.text = (if (path.isEmpty()) "Course root" else path.joinToString("  ›  ")) +
             "  •  ${childFolders.size} folders  •  ${lessons.size} lessons"
 
-        childFolders.forEach { folder ->
+        childFolders.forEachIndexed { idx, folder ->
+            val (bgAccent, fgAccent) = Ui.subjectAccent(idx)
             val count = items.count { it.folderPath.size > path.size && it.folderPath.take(path.size + 1) == path + folder }
             val vids = items.count { !it.isPdf && it.folderPath.size > path.size && it.folderPath.take(path.size + 1) == path + folder }
             val pdfs = items.count { it.isPdf && it.folderPath.size > path.size && it.folderPath.take(path.size + 1) == path + folder }
@@ -253,7 +269,7 @@ class CourseDetailActivity : AppCompatActivity() {
                 isFocusable = true
             }
             Ui.applyPressAnim(card)
-            card.addView(Ui.iconBox(this, "▰", Ui.blueSoft, Ui.blue, 40f))
+            card.addView(Ui.iconBox(this, "▰", bgAccent, fgAccent, 42f))
             val labels = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(Ui.dp(this@CourseDetailActivity, 12f), 0, Ui.dp(this@CourseDetailActivity, 8f), 0)
@@ -265,13 +281,13 @@ class CourseDetailActivity : AppCompatActivity() {
             })
             labels.addView(Ui.label(this, "$count files  •  $vids videos  •  $pdfs PDFs", 11.5f, Ui.muted))
             card.addView(labels)
-            card.addView(Ui.label(this, "›", 24f, Ui.blue, bold = true))
+            card.addView(Ui.label(this, "›", 24f, fgAccent, bold = true))
             card.setOnClickListener {
                 searchQuery = ""
                 renderFolder(path + folder)
             }
             content.addView(card)
-            content.addView(Ui.space(this, 8))
+            content.addView(Ui.space(this, 9))
         }
 
         lessons.forEach { lesson ->
@@ -343,7 +359,7 @@ class CourseDetailActivity : AppCompatActivity() {
 
             card.addView(actionRow)
             content.addView(card)
-            content.addView(Ui.space(this, 8))
+            content.addView(Ui.space(this, 9))
         }
 
         if (childFolders.isEmpty() && lessons.isEmpty()) {

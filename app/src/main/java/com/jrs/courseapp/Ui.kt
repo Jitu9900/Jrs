@@ -1,8 +1,11 @@
 package com.jrs.courseapp
 
 import android.animation.ValueAnimator
+import android.app.Activity
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
@@ -14,28 +17,109 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.animation.DecelerateInterpolator
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsControllerCompat
 
 object Ui {
-    // Scholarly modern 60-30-10 palette
-    const val bg = 0xFFF5F7FB.toInt()
-    const val surface = 0xFFFFFFFF.toInt()
-    const val ink = 0xFF131C2B.toInt()
-    const val inkSecondary = 0xFF475569.toInt()
-    const val muted = 0xFF64748B.toInt()
-    const val line = 0xFFE2E8F0.toInt()
-    const val blue = 0xFF1D4ED8.toInt()
-    const val blueDark = 0xFF1E40AF.toInt()
-    const val blueSoft = 0xFFEFF4FF.toInt()
-    const val green = 0xFF0F766E.toInt()
-    const val greenSoft = 0xFFCCFBF1.toInt()
-    const val plum = 0xFF6D28D9.toInt()
-    const val plumSoft = 0xFFF3E8FF.toInt()
-    const val danger = 0xFFDC2626.toInt()
-    const val dangerSoft = 0xFFFEE2E2.toInt()
-    const val amber = 0xFFB45309.toInt()
-    const val cinema = 0xFF080C16.toInt()
+    // Dynamic theme colors (updated by applyTheme)
+    var isDark = false
+        private set
+
+    var bg = 0xFFF1F5F9.toInt()
+    var surface = 0xFFFFFFFF.toInt()
+    var surfaceAlt = 0xFFF8FAFC.toInt()
+    var ink = 0xFF0F172A.toInt()
+    var inkSecondary = 0xFF334155.toInt()
+    var muted = 0xFF64748B.toInt()
+    var line = 0xFFE2E8F0.toInt()
+    var blue = 0xFF2563EB.toInt()
+    var blueDark = 0xFF1D4ED8.toInt()
+    var blueSoft = 0xFFEFF6FF.toInt()
+    var green = 0xFF059669.toInt()
+    var greenSoft = 0xFFECFDF5.toInt()
+    var plum = 0xFF7C3AED.toInt()
+    var plumSoft = 0xFFF5F3FF.toInt()
+    var danger = 0xFFDC2626.toInt()
+    var dangerSoft = 0xFFFEF2F2.toInt()
+    var amber = 0xFFD97706.toInt()
+    const val cinema = 0xFF070B14.toInt()
+
+    // Distinct refined accents for course icons
+    private val lightAccents = listOf(
+        0xFFEFF6FF.toInt() to 0xFF2563EB.toInt(),
+        0xFFECFDF5.toInt() to 0xFF059669.toInt(),
+        0xFFF5F3FF.toInt() to 0xFF7C3AED.toInt(),
+        0xFFFFF7ED.toInt() to 0xFFEA580C.toInt(),
+        0xFFECFEFF.toInt() to 0xFF0891B2.toInt(),
+        0xFFFDF2F8.toInt() to 0xFFDB2777.toInt()
+    )
+
+    private val darkAccents = listOf(
+        0xFF172554.toInt() to 0xFF60A5FA.toInt(),
+        0xFF064E3B.toInt() to 0xFF34D399.toInt(),
+        0xFF2E1065.toInt() to 0xFFA78BFA.toInt(),
+        0xFF431407.toInt() to 0xFFFB923C.toInt(),
+        0xFF083344.toInt() to 0xFF22D3EE.toInt(),
+        0xFF500724.toInt() to 0xFFF472B6.toInt()
+    )
+
+    fun subjectAccent(index: Int): Pair<Int, Int> {
+        val list = if (isDark) darkAccents else lightAccents
+        return list[index % list.size]
+    }
+
+    fun applyTheme(activity: Activity) {
+        val dark = CourseCache.isDarkMode(activity)
+        isDark = dark
+        if (dark) {
+            bg = 0xFF0B1120.toInt()
+            surface = 0xFF131C31.toInt()
+            surfaceAlt = 0xFF1A2540.toInt()
+            ink = 0xFFF8FAFC.toInt()
+            inkSecondary = 0xFFCBD5E1.toInt()
+            muted = 0xFF94A3B8.toInt()
+            line = 0xFF1E293B.toInt()
+            blue = 0xFF3B82F6.toInt()
+            blueDark = 0xFF2563EB.toInt()
+            blueSoft = 0xFF172554.toInt()
+            green = 0xFF10B981.toInt()
+            greenSoft = 0xFF064E3B.toInt()
+            plum = 0xFF8B5CF6.toInt()
+            plumSoft = 0xFF2E1065.toInt()
+            danger = 0xFFF87171.toInt()
+            dangerSoft = 0xFF450A0A.toInt()
+            amber = 0xFFFBBF24.toInt()
+        } else {
+            bg = 0xFFF1F5F9.toInt()
+            surface = 0xFFFFFFFF.toInt()
+            surfaceAlt = 0xFFF8FAFC.toInt()
+            ink = 0xFF0F172A.toInt()
+            inkSecondary = 0xFF334155.toInt()
+            muted = 0xFF64748B.toInt()
+            line = 0xFFE2E8F0.toInt()
+            blue = 0xFF2563EB.toInt()
+            blueDark = 0xFF1D4ED8.toInt()
+            blueSoft = 0xFFEFF6FF.toInt()
+            green = 0xFF059669.toInt()
+            greenSoft = 0xFFECFDF5.toInt()
+            plum = 0xFF7C3AED.toInt()
+            plumSoft = 0xFFF5F3FF.toInt()
+            danger = 0xFFDC2626.toInt()
+            dangerSoft = 0xFFFEF2F2.toInt()
+            amber = 0xFFD97706.toInt()
+        }
+
+        WindowCompat.setDecorFitsSystemWindows(activity.window, true)
+        activity.window.statusBarColor = if (dark) bg else surface
+        activity.window.navigationBarColor = surface
+        WindowInsetsControllerCompat(activity.window, activity.window.decorView).apply {
+            isAppearanceLightStatusBars = !dark
+            isAppearanceLightNavigationBars = !dark
+        }
+    }
 
     fun dp(context: Context, value: Float): Int =
         (value * context.resources.displayMetrics.density).toInt()
@@ -55,12 +139,21 @@ object Ui {
         if (strokeColor != 0) setStroke(dp(context, strokeWidthDp).coerceAtLeast(1), strokeColor)
     }
 
-    fun rounded(color: Int, radius: Float = 22f, stroke: Int = 0): GradientDrawable =
-        GradientDrawable().apply {
-            setColor(color)
-            cornerRadius = radius
-            if (stroke != 0) setStroke(1, stroke)
-        }
+    fun gradientRounded(
+        context: Context,
+        startColor: Int,
+        endColor: Int,
+        radiusDp: Float = 16f,
+        orientation: GradientDrawable.Orientation = GradientDrawable.Orientation.TL_BR
+    ): GradientDrawable = GradientDrawable(orientation, intArrayOf(startColor, endColor)).apply {
+        cornerRadius = dpF(context, radiusDp)
+    }
+
+    fun tintProgressBar(pb: ProgressBar, fillColor: Int, trackColor: Int = line) {
+        pb.progressTintList = ColorStateList.valueOf(fillColor)
+        pb.indeterminateTintList = ColorStateList.valueOf(fillColor)
+        pb.progressBackgroundTintList = ColorStateList.valueOf(trackColor)
+    }
 
     fun page(context: Context): LinearLayout = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
@@ -71,7 +164,7 @@ object Ui {
         view.setOnTouchListener { v, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    v.animate().scaleX(0.975f).scaleY(0.975f).setDuration(90).start()
+                    v.animate().scaleX(0.97f).scaleY(0.97f).setDuration(85).start()
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     v.animate().scaleX(1f).scaleY(1f).setDuration(140)
@@ -83,14 +176,14 @@ object Ui {
     }
 
     fun animateCardIn(view: View, index: Int) {
-        val delay = (index.coerceAtMost(8) * 35L)
+        val delay = (index.coerceAtMost(8) * 30L)
         view.alpha = 0f
-        view.translationY = dpF(view.context, 10f)
+        view.translationY = dpF(view.context, 12f)
         view.animate()
             .alpha(1f)
             .translationY(0f)
             .setStartDelay(delay)
-            .setDuration(260)
+            .setDuration(250)
             .setInterpolator(DecelerateInterpolator())
             .start()
     }
@@ -99,26 +192,30 @@ object Ui {
         context: Context,
         title: String,
         subtitle: String? = null,
-        back: (() -> Unit)? = null
+        back: (() -> Unit)? = null,
+        trailing: View? = null
     ): LinearLayout {
-        val box = LinearLayout(context).apply {
+        val wrapper = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(surface)
-            setPadding(dp(context, 16f), dp(context, 14f), dp(context, 16f), dp(context, 14f))
         }
         val row = LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
             orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(context, 16f), dp(context, 12f), dp(context, 16f), dp(context, 12f))
         }
         if (back != null) {
             val backBtn = TextView(context).apply {
                 text = "‹"
-                textSize = 30f
+                textSize = 28f
                 gravity = Gravity.CENTER
-                setTextColor(blue)
-                minimumWidth = dp(context, 40f)
-                minimumHeight = dp(context, 40f)
-                setPadding(0, 0, dp(context, 8f), dp(context, 2f))
+                setTextColor(ink)
+                background = rounded(context, surfaceAlt, 10f, line, 1f)
+                val sz = dp(context, 38f)
+                layoutParams = LinearLayout.LayoutParams(sz, sz).apply {
+                    marginEnd = dp(context, 12f)
+                }
+                setPadding(0, 0, dp(context, 2f), dp(context, 3f))
                 contentDescription = "Back"
                 isClickable = true
                 isFocusable = true
@@ -133,7 +230,7 @@ object Ui {
         }
         titleCol.addView(TextView(context).apply {
             text = title
-            textSize = 20f
+            textSize = 18.5f
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
@@ -142,28 +239,19 @@ object Ui {
         if (!subtitle.isNullOrBlank()) {
             titleCol.addView(TextView(context).apply {
                 text = subtitle
-                textSize = 12.5f
+                textSize = 12f
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
                 setTextColor(muted)
-                setPadding(0, dp(context, 2f), 0, 0)
+                setPadding(0, dp(context, 1f), 0, 0)
             })
         }
         row.addView(titleCol)
-        box.addView(row)
-        val dividerLine = View(context).apply {
-            setBackgroundColor(line)
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(context, 1f).coerceAtLeast(1)).apply {
-                topMargin = dp(context, 12f)
-            }
+        if (trailing != null) {
+            row.addView(trailing)
         }
-        val wrapper = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(surface)
-        }
-        box.setPadding(dp(context, 16f), dp(context, 14f), dp(context, 16f), dp(context, 0f))
-        wrapper.addView(box)
-        wrapper.addView(dividerLine)
+        wrapper.addView(row)
+        wrapper.addView(divider(context))
         return wrapper
     }
 
@@ -184,8 +272,8 @@ object Ui {
         orientation = LinearLayout.VERTICAL
         val p = dp(context, paddingDp.toFloat())
         setPadding(p, p, p, p)
-        background = rounded(context, surface, 14f, line, 1f)
-        elevation = dpF(context, 1f)
+        background = rounded(context, surface, 16f, line, 1f)
+        elevation = if (isDark) 0f else dpF(context, 1.5f)
     }
 
     fun action(
@@ -198,7 +286,7 @@ object Ui {
         gravity = Gravity.CENTER
         textSize = 12.5f
         typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-        setTextColor(0xFFFFFFFF.toInt())
+        setTextColor(Color.WHITE)
         background = rounded(context, color, 10f)
         setPadding(dp(context, 14f), dp(context, 9f), dp(context, 14f), dp(context, 9f))
         minHeight = dp(context, 38f)
@@ -221,7 +309,7 @@ object Ui {
         textSize = 12.5f
         typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
         setTextColor(textColor)
-        background = rounded(context, surface, 10f, strokeColor, 1f)
+        background = rounded(context, surfaceAlt, 10f, strokeColor, 1f)
         setPadding(dp(context, 12f), dp(context, 9f), dp(context, 12f), dp(context, 9f))
         minHeight = dp(context, 38f)
         isClickable = true
@@ -239,11 +327,11 @@ object Ui {
         sizeDp: Float = 44f
     ): TextView = TextView(context).apply {
         text = glyph
-        textSize = 18f
+        textSize = 17f
         gravity = Gravity.CENTER
         setTextColor(fgColor)
         typeface = Typeface.DEFAULT_BOLD
-        background = rounded(context, bgColor, 11f)
+        background = rounded(context, bgColor, 12f)
         val sz = dp(context, sizeDp)
         layoutParams = LinearLayout.LayoutParams(sz, sz)
     }
@@ -270,9 +358,6 @@ object Ui {
         layoutParams = LinearLayout.LayoutParams(dp(context, widthDp.toFloat()), 1)
     }
 
-    /**
-     * Custom vector-drawn animated JRS Mantra geometric open-book emblem.
-     */
     class LogoView(
         context: Context,
         private val inverted: Boolean = false,
@@ -281,17 +366,17 @@ object Ui {
         private var progress = if (animateOnAttach) 0f else 1f
         private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
-            color = if (inverted) 0x22FFFFFF else blueSoft
+            color = if (inverted) 0x26FFFFFF else blueSoft
         }
         private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            color = if (inverted) 0x44FFFFFF else 0xFFDBEAFE.toInt()
+            color = if (inverted) 0x4DFFFFFF else line
         }
         private val primaryPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeCap = Paint.Cap.ROUND
             strokeJoin = Paint.Join.ROUND
-            color = if (inverted) 0xFFFFFFFF.toInt() else blue
+            color = if (inverted) Color.WHITE else blue
         }
         private val accentPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
@@ -307,7 +392,7 @@ object Ui {
         init {
             if (animateOnAttach) {
                 animator = ValueAnimator.ofFloat(0f, 1f).apply {
-                    duration = 750L
+                    duration = 700L
                     interpolator = DecelerateInterpolator()
                     addUpdateListener {
                         progress = it.animatedValue as Float

@@ -162,12 +162,30 @@ object CourseCache {
     private const val CATALOG_TTL_MS = 10L * 60L * 1000L
     private const val COURSE_TTL_MS = 30L * 60L * 1000L
 
-    // Single pooled OkHttpClient shared across Activities and DownloadWorker
+    // Single pooled OkHttpClient shared for API / PDF / metadata
     val httpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
-            .connectionPool(ConnectionPool(8, 5, TimeUnit.MINUTES))
+            .connectionPool(ConnectionPool(10, 5, TimeUnit.MINUTES))
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .retryOnConnectionFailure(true)
+            .build()
+    }
+
+    // High-throughput OkHttpClient dedicated to parallel HLS segment & Range chunk downloads
+    val downloadHttpClient: OkHttpClient by lazy {
+        val dispatcher = okhttp3.Dispatcher().apply {
+            maxRequests = 40
+            maxRequestsPerHost = 20
+        }
+        OkHttpClient.Builder()
+            .dispatcher(dispatcher)
+            .connectionPool(ConnectionPool(20, 5, TimeUnit.MINUTES))
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(45, TimeUnit.SECONDS)
+            .writeTimeout(30, TimeUnit.SECONDS)
             .followRedirects(true)
             .followSslRedirects(true)
             .retryOnConnectionFailure(true)
@@ -519,6 +537,15 @@ object CourseCache {
     fun setWifiOnly(context: Context, enabled: Boolean) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putBoolean("wifi_only_dl", enabled)
+            .apply()
+    }
+
+    fun isDarkMode(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("dark_mode", false)
+
+    fun setDarkMode(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean("dark_mode", enabled)
             .apply()
     }
 
