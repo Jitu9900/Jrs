@@ -1,0 +1,150 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: "Outfit", "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-ink: #131c2b;
+  --color-ink-secondary: #4b586e;
+  --color-muted: #66758c;
+  --color-canvas: #f6f8fb;
+  --color-surface: #ffffff;
+  --color-line: #e2e8f0;
+  --color-brand: #1d4ed8;
+  --color-brand-hover: #1e40af;
+  --color-teal: #0f766e;
+  --color-plum: #6d28d9;
+  --color-danger: #dc2626;
+  --color-amber: #b45309;
+  --color-cinema: #0b111e;
+}
+
+@layer base {
+  html,
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    min-height: 100%;
+    margin: 0;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: var(--font-display);
+  }
+
+  button,
+  a {
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.jrs-card {
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 180ms ease;
+}
+
+.jrs-card-interactive:hover {
+  border-color: #cbd5e1;
+  box-shadow: 0 8px 20px -6px rgba(15, 23, 42, 0.08);
+  transform: translateY(-1px);
+}
+
+.jrs-card-interactive:active {
+  transform: translateY(0);
+}
+
+.jrs-btn-primary {
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 140ms ease,
+    box-shadow 140ms ease,
+    opacity 140ms ease;
+}
+
+.jrs-btn-primary:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+@keyframes jrs-stroke-draw {
+  from {
+    stroke-dashoffset: 120;
+    opacity: 0.25;
+  }
+  to {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+@keyframes jrs-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes jrs-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes jrs-progress-indeterminate {
+  0% {
+    transform: translateX(-100%) scaleX(0.4);
+  }
+  50% {
+    transform: translateX(0%) scaleX(0.7);
+  }
+  100% {
+    transform: translateX(100%) scaleX(0.4);
+  }
+}
+
+.animate-jrs-draw {
+  stroke-dasharray: 120;
+  animation: jrs-stroke-draw 680ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-jrs-fade-up {
+  animation: jrs-fade-up 340ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-jrs-fade-in {
+  animation: jrs-fade-in 260ms ease both;
+}
+
+.animate-jrs-indeterminate {
+  animation: jrs-progress-indeterminate 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jrs-card,
+  .jrs-btn-primary,
+  .animate-jrs-draw,
+  .animate-jrs-fade-up,
+  .animate-jrs-fade-in,
+  .animate-jrs-indeterminate {
+    animation: none !important;
+    transition: none !important;
+  }
+}

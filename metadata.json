@@ -1,0 +1,8 @@
+{
+  "name": "JRS Mantra",
+  "description": "Course library app for browsing nested folders, streaming video lectures (MP4, HLS, DASH), viewing PDFs, and managing offline downloads.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
