@@ -24,6 +24,19 @@ object AppxApi {
     private val courseCache = ConcurrentHashMap<String, ParsedCourse>()
     @Volatile private var auth: Pair<String, String>? = null
 
+    // Keep metadata calls gentle; never fan out requests to the Appx host.
+    private const val MIN_REQUEST_GAP_MS = 350L
+    @Volatile private var lastRequestAtMs = 0L
+
+    private fun paceRequests() {
+        synchronized(this) {
+            val now = System.currentTimeMillis()
+            val waitMs = (lastRequestAtMs + MIN_REQUEST_GAP_MS - now).coerceAtLeast(0L)
+            if (waitMs > 0L) Thread.sleep(waitMs)
+            lastRequestAtMs = System.currentTimeMillis()
+        }
+    }
+
     private fun credentials(): Pair<String, String> {
         auth?.let { return it }
         val req = Request.Builder().url(AUTH_JSON_URL).header("Accept", "application/json").build()
@@ -43,6 +56,7 @@ object AppxApi {
         val (token, userId) = credentials()
         val separator = if (path.contains("?")) "&" else "?"
         val withUser = if (Regex("(?i)([?&]userid=)").containsMatchIn(path)) path else "$path${separator}userid=${encode(userId)}"
+        paceRequests()
         val req = Request.Builder()
             .url(APPX_API + withUser)
             .get()
@@ -198,8 +212,8 @@ object AppxApi {
             walkFolder("-1", listOf(courseName), 0)
         }
 
-        // Some Appx courses expose both structures; merge the folder tree when available.
-        if (!folderWise) runCatching { walkFolder("-1", listOf(courseName), 0) }
+        // Do not fetch the folder tree a second time for non-folder-wise courses.
+        // The subject/topic API path above is the source for those courses.
 
         val all = items.values.toList()
         val parsed = ParsedCourse(
