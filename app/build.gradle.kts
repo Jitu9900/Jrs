@@ -7,7 +7,13 @@ android {
     namespace = "com.jrs.courseapp"
     compileSdk = 34
 
+    buildFeatures {
+        buildConfig = true
+    }
+
     defaultConfig {
+        buildConfigField("String", "JRS_API_TOKEN", "\"${System.getenv(\"JRS_API_TOKEN\") ?: \"\"}\"")
+        buildConfigField("String", "JRS_USER_ID", "\"${System.getenv(\"JRS_USER_ID\") ?: \"\"}\"")
         applicationId = "com.jrs.courseapp"
         minSdk = 24
         targetSdk = 34
