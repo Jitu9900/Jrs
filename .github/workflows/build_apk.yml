@@ -21,9 +21,6 @@ jobs:
         with:
           gradle-version: '8.7'
       - name: Build release APK
-        env:
-          JRS_API_TOKEN: ${{ secrets.JRS_API_TOKEN }}
-          JRS_USER_ID: ${{ secrets.JRS_USER_ID }}
         run: gradle assembleRelease --no-daemon
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
