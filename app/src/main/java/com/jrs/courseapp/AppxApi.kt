@@ -27,11 +27,13 @@ object AppxApi {
     // Keep metadata calls gentle; never fan out requests to the Appx host.
     private const val MIN_REQUEST_GAP_MS = 350L
     @Volatile private var lastRequestAtMs = 0L
+    @Volatile private var blockedUntilMs = 0L
 
     private fun paceRequests() {
         synchronized(this) {
             val now = System.currentTimeMillis()
-            val waitMs = (lastRequestAtMs + MIN_REQUEST_GAP_MS - now).coerceAtLeast(0L)
+            val allowedAt = maxOf(lastRequestAtMs + MIN_REQUEST_GAP_MS, blockedUntilMs)
+            val waitMs = (allowedAt - now).coerceAtLeast(0L)
             if (waitMs > 0L) Thread.sleep(waitMs)
             lastRequestAtMs = System.currentTimeMillis()
         }
@@ -70,6 +72,11 @@ object AppxApi {
             .build()
         CourseCache.httpClient.newCall(req).execute().use { response ->
             val raw = response.body?.string().orEmpty()
+            if (response.code == 429) {
+                val retrySeconds = response.header("Retry-After")?.toLongOrNull()?.coerceIn(2L, 120L) ?: 20L
+                synchronized(this) { blockedUntilMs = maxOf(blockedUntilMs, System.currentTimeMillis() + retrySeconds * 1000L) }
+                error("Appx API rate limited (429). Retry after about ${retrySeconds}s.")
+            }
             if (!response.isSuccessful) error("Appx API HTTP ${response.code}: ${raw.take(240)}")
             val trimmed = raw.trim()
             if (trimmed.startsWith("[")) return JSONArray(trimmed)
