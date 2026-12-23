@@ -168,7 +168,7 @@ object AppxApi {
 
         suspend fun walkFolder(parentId: String, path: List<String>, depth: Int) {
             if (depth > 12) return
-            val data = request("/get/folder_contentsv2?course_id=${encode(courseId)}&parent_id=${encode(parentId)}")
+            val data = request("/get/folder_contentsv3?start=0&course_id=${encode(courseId)}&parent_id=${encode(parentId)}")
             for (i in 0 until data.length()) {
                 val obj = data.optJSONObject(i) ?: continue
                 val type = obj.optString("material_type").uppercase(Locale.ROOT)
