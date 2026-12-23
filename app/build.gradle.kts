@@ -3,6 +3,9 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+val jrsApiToken = (System.getenv("JRS_API_TOKEN") ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
+val jrsUserId = (System.getenv("JRS_USER_ID") ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
+
 android {
     namespace = "com.jrs.courseapp"
     compileSdk = 34
