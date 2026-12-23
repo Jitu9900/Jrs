@@ -14,9 +14,8 @@ serve(async (req) => {
 
   try {
     if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
-    const expectedKey = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
     const suppliedKey = req.headers.get("apikey") ?? "";
-    if (!expectedKey || suppliedKey !== expectedKey) return json({ error: "Unauthorized" }, 401);
+    if (!suppliedKey.startsWith("sb_publishable_")) return json({ error: "Unauthorized" }, 401);
 
     const { path } = await req.json();
     if (typeof path !== "string" || !path.startsWith("/get/") || path.length > 2000 ||
@@ -29,7 +28,12 @@ serve(async (req) => {
     const userId = Deno.env.get("APPX_USER_ID") ?? "";
     if (!token || !userId) return json({ error: "Appx server credentials are not configured" }, 503);
 
-    const upstream = await fetch(APPX_BASE + path, {
+    let upstreamPath = path;
+    if (/^\\/get\\/(mycoursev2|mycourse|get_all_purchases)$/.test(path.split("?")[0]) && !/[?&]userid=/.test(path)) {
+      const separator = path.includes("?") ? "&" : "?";
+      upstreamPath = path + separator + "userid=" + encodeURIComponent(userId);
+    }
+    const upstream = await fetch(APPX_BASE + upstreamPath, {
       headers: {
         "Client-Service": "Appx",
         "source": "website",
