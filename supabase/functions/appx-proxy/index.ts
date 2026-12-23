@@ -2,7 +2,7 @@ import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 
 const APPX_BASE = "https://jrsmantraapi.akamai.net.in";
 const APPX_KEY = "appxapi";
-const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_CerFO7ArVLxCIdyALRg9xA_IEpro1j";
+const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_CerFO7ArVLxCIdyALRg9xA_IEpro1jR";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
