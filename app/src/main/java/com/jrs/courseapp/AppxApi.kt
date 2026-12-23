@@ -18,36 +18,49 @@ import java.util.concurrent.ConcurrentHashMap
  * it does not decrypt protected fields or request DRM license/link endpoints.
  */
 object AppxApi {
-    private const val SUPABASE_FUNCTION = "https://byzvhfziaypovfeziwzl.supabase.co/functions/v1/appx-proxy"
-    private const val SUPABASE_PUBLISHABLE_KEY = "sb_publishable_CerFO7ArVLxCIdyALRg9xA_IEpro1jR"
-    private const val JSON_MEDIA = "application/json; charset=utf-8"
+    private const val APPX_API = "https://jrsmantraapi.akamai.net.in"
+    private const val AUTH_JSON_URL = "https://raw.githubusercontent.com/Jitu9900/Authorization/main/2deef6e253700203.json"
     private const val UA = "okhttp/4.9.1"
     private val courseCache = ConcurrentHashMap<String, ParsedCourse>()
+    @Volatile private var auth: Pair<String, String>? = null
+
+    private fun credentials(): Pair<String, String> {
+        auth?.let { return it }
+        val req = Request.Builder().url(AUTH_JSON_URL).header("Accept", "application/json").build()
+        CourseCache.httpClient.newCall(req).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            check(response.isSuccessful) { "Authorization repository HTTP ${response.code}" }
+            val json = JSONObject(raw)
+            val token = json.optString("token").trim()
+            val userId = json.optString("user_id").trim().ifBlank { json.optString("jwt_id").trim() }
+            check(token.isNotBlank() && userId.isNotBlank()) { "Token/user_id missing in Authorization repository JSON." }
+            return (token to userId).also { auth = it }
+        }
+    }
 
     private fun request(path: String): JSONArray {
         require(path.startsWith("/get/")) { "Invalid Appx API path." }
-        val payload = JSONObject().put("path", path).toString()
-            .toRequestBody(JSON_MEDIA.toMediaType())
+        val (token, userId) = credentials()
+        val separator = if (path.contains("?")) "&" else "?"
+        val withUser = if (Regex("(?i)([?&]userid=)").containsMatchIn(path)) path else "$path${separator}userid=${encode(userId)}"
         val req = Request.Builder()
-            .url(SUPABASE_FUNCTION)
-            .post(payload)
-            .header("apikey", SUPABASE_PUBLISHABLE_KEY)
-            .header("Content-Type", JSON_MEDIA)
+            .url(APPX_API + withUser)
+            .get()
+            .header("Authorization", token)
+            .header("User-ID", userId)
+            .header("Auth-Key", "appxapi")
+            .header("Client-Service", "Appx")
+            .header("source", "website")
+            .header("User-Agent", UA)
             .header("Accept", "application/json")
             .build()
         CourseCache.httpClient.newCall(req).execute().use { response ->
             val raw = response.body?.string().orEmpty()
-            if (!response.isSuccessful) {
-                val message = runCatching {
-                    val errorBody = JSONObject(raw)
-                    errorBody.optString("message").ifBlank { errorBody.optString("error") }
-                }.getOrDefault("")
-                error(message.ifBlank { "Appx proxy HTTP ${response.code}" })
-            }
+            if (!response.isSuccessful) error("Appx API HTTP ${response.code}: ${raw.take(240)}")
             val trimmed = raw.trim()
             if (trimmed.startsWith("[")) return JSONArray(trimmed)
             val body = runCatching { JSONObject(trimmed) }
-                .getOrElse { error("Invalid Appx response from server") }
+                .getOrElse { error("Invalid Appx response") }
             val data = body.opt("data")
             return when (data) {
                 is JSONArray -> data
