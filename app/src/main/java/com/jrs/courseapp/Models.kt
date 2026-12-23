@@ -205,6 +205,50 @@ object CourseCache {
     private fun courseFile(context: Context, rawUrl: String): File =
         File(metaDir(context), "course_${AppConfig.stableHash(rawUrl)}.txt")
 
+    private fun appxCourseFile(context: Context, rawUrl: String): File =
+        File(metaDir(context), "appx_course_${AppConfig.stableHash(rawUrl)}.json")
+
+    private fun saveAppxCourse(context: Context, parsed: ParsedCourse) {
+        val array = JSONArray()
+        parsed.items.forEach { item ->
+            array.put(org.json.JSONObject()
+                .put("subject", item.subject)
+                .put("unit", item.unit)
+                .put("lectureNo", item.lectureNo)
+                .put("title", item.title)
+                .put("url", item.url)
+                .put("isPdf", item.isPdf)
+                .put("folderPath", JSONArray(item.folderPath)))
+        }
+        runCatching { appxCourseFile(context, parsed.rawUrl).writeText(array.toString()) }
+    }
+
+    private fun readAppxCourse(context: Context, courseName: String, rawUrl: String): ParsedCourse? {
+        val file = appxCourseFile(context, rawUrl)
+        if (!file.exists() || file.length() == 0L) return null
+        val array = JSONArray(file.readText())
+        val tokenPool = TokenPool()
+        val items = ArrayList<MediaItem>(array.length())
+        for (i in 0 until array.length()) {
+            val obj = array.optJSONObject(i) ?: continue
+            val url = obj.optString("url")
+            if (url.isBlank()) continue
+            val pathArray = obj.optJSONArray("folderPath") ?: JSONArray()
+            val path = (0 until pathArray.length()).map { pathArray.optString(it) }
+            val pdf = obj.optBoolean("isPdf")
+            if (!pdf) tokenPool.addFromUrl(url)
+            items.add(MediaItem(courseName, obj.optString("subject", "General"),
+                obj.optString("unit", "General"), obj.optInt("lectureNo", 999),
+                obj.optString("title", "Lesson"), url, pdf, path))
+        }
+        val folders = items.flatMap { item ->
+            (1..item.folderPath.size).map { item.folderPath.take(it).joinToString("/") }
+        }.distinct().size
+        return ParsedCourse(courseName, rawUrl, items, tokenPool, folders,
+            items.count { !it.isPdf }, items.count { it.isPdf }, file.lastModified())
+            .also { memoryCourses[rawUrl] = it }
+    }
+
     fun parseCourseText(courseName: String, rawUrl: String, text: String, fetchedAtMs: Long = System.currentTimeMillis()): ParsedCourse {
         val parsed = mutableListOf<MediaItem>()
         val seen = mutableSetOf<String>()
@@ -326,7 +370,9 @@ object CourseCache {
 
     fun getCachedCourse(context: Context, courseName: String, rawUrl: String): ParsedCourse? {
         memoryCourses[rawUrl]?.let { return it }
-        if (rawUrl.startsWith("appx://")) return null
+        if (rawUrl.startsWith("appx://")) {
+            return try { readAppxCourse(context, courseName, rawUrl) } catch (_: Exception) { null }
+        }
         return try {
             val file = courseFile(context, rawUrl)
             if (!file.exists() || file.length() == 0L) return null
@@ -355,6 +401,7 @@ object CourseCache {
             try {
                 val parsed = AppxApi.fetchCourseMetadata(courseName, rawUrl)
                 memoryCourses[rawUrl] = parsed
+                saveAppxCourse(context, parsed)
                 EventLogger.log(context, "course_loaded", "course=$courseName items=${parsed.items.size}")
                 return@withContext parsed
             } catch (e: Exception) {
