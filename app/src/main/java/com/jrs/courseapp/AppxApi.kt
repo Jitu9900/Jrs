@@ -73,7 +73,7 @@ object AppxApi {
         CourseCache.httpClient.newCall(req).execute().use { response ->
             val raw = response.body?.string().orEmpty()
             if (response.code == 429) {
-                val retrySeconds = response.header("Retry-After")?.toLongOrNull()?.coerceIn(2L, 120L) ?: 20L
+                val retrySeconds = response.header("Retry-After")?.toLongOrNull()?.coerceIn(2L, 120L) ?: 21L
                 synchronized(this) { blockedUntilMs = maxOf(blockedUntilMs, System.currentTimeMillis() + retrySeconds * 1000L) }
                 error("Appx API rate limited (429). Retry after about ${retrySeconds}s.")
             }
