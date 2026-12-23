@@ -38,15 +38,21 @@ object AppxApi {
         CourseCache.httpClient.newCall(req).execute().use { response ->
             val raw = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
-                val message = runCatching { JSONObject(raw).optString("error") }.getOrDefault("")
+                val message = runCatching {
+                    val errorBody = JSONObject(raw)
+                    errorBody.optString("message").ifBlank { errorBody.optString("error") }
+                }.getOrDefault("")
                 error(message.ifBlank { "Appx proxy HTTP ${response.code}" })
             }
-            val body = JSONObject(raw)
+            val trimmed = raw.trim()
+            if (trimmed.startsWith("[")) return JSONArray(trimmed)
+            val body = runCatching { JSONObject(trimmed) }
+                .getOrElse { error("Invalid Appx response from server") }
             val data = body.opt("data")
             return when (data) {
                 is JSONArray -> data
                 is JSONObject -> JSONArray().put(data)
-                else -> JSONArray()
+                else -> if (body.has("id")) JSONArray().put(body) else JSONArray()
             }
         }
     }
