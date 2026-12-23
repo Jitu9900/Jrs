@@ -5,6 +5,8 @@ import android.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
@@ -16,41 +18,30 @@ import java.util.concurrent.ConcurrentHashMap
  * it does not decrypt protected fields or request DRM license/link endpoints.
  */
 object AppxApi {
-    private const val BASE = "https://jrsmantraapi.akamai.net.in"
+    private const val SUPABASE_FUNCTION = "https://byzvhfziaypovfeziwzl.supabase.co/functions/v1/appx-proxy"
+    private const val SUPABASE_PUBLISHABLE_KEY = "sb_publishable_CerFO7ArVLxCIdyALRg9xA_IEpro1jR"
+    private const val JSON_MEDIA = "application/json; charset=utf-8"
     private const val UA = "okhttp/4.9.1"
     private val courseCache = ConcurrentHashMap<String, ParsedCourse>()
 
-    private fun token(): String = BuildConfig.JRS_API_TOKEN.trim().also {
-        require(it.isNotEmpty()) { "JRS API token is not configured in the build secrets." }
-    }
-
-    private fun userId(token: String): String {
-        val configured = BuildConfig.JRS_USER_ID.trim()
-        if (configured.isNotEmpty()) return configured
-        val payload = token.split(".").getOrNull(1) ?: return ""
-        return runCatching {
-            val decoded = Base64.decode(payload, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
-            JSONObject(String(decoded, Charsets.UTF_8)).optString("id")
-        }.getOrDefault("")
-    }
-
     private fun request(path: String): JSONArray {
-        val t = token()
-        val uid = userId(t)
-        require(uid.isNotBlank()) { "JRS user ID is missing; configure JRS_USER_ID or use a JWT with an id claim." }
+        require(path.startsWith("/get/")) { "Invalid Appx API path." }
+        val payload = JSONObject().put("path", path).toString()
+            .toRequestBody(JSON_MEDIA.toMediaType())
         val req = Request.Builder()
-            .url("$BASE$path")
-            .header("Client-Service", "Appx")
-            .header("source", "website")
-            .header("Auth-Key", "appxapi")
-            .header("Authorization", t)
-            .header("User-ID", uid)
-            .header("User-Agent", UA)
+            .url(SUPABASE_FUNCTION)
+            .post(payload)
+            .header("apikey", SUPABASE_PUBLISHABLE_KEY)
+            .header("Content-Type", JSON_MEDIA)
             .header("Accept", "application/json")
             .build()
         CourseCache.httpClient.newCall(req).execute().use { response ->
-            if (!response.isSuccessful) error("Appx API HTTP ${response.code} for ${path.substringBefore('?')}")
-            val body = JSONObject(response.body?.string().orEmpty())
+            val raw = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                val message = runCatching { JSONObject(raw).optString("error") }.getOrDefault("")
+                error(message.ifBlank { "Appx proxy HTTP ${response.code}" })
+            }
+            val body = JSONObject(raw)
             val data = body.opt("data")
             return when (data) {
                 is JSONArray -> data
@@ -63,12 +54,10 @@ object AppxApi {
     private fun encode(value: String): String = URLEncoder.encode(value, "UTF-8")
 
     suspend fun fetchCatalog(context: Context): List<CourseRepoFile> = withContext(Dispatchers.IO) {
-        val uid = userId(token())
-        require(uid.isNotBlank()) { "JRS user ID is missing." }
         val candidates = listOf(
-            "/get/mycoursev2?userid=${encode(uid)}",
-            "/get/mycourse?userid=${encode(uid)}",
-            "/get/get_all_purchases?userid=${encode(uid)}&item_type=10"
+            "/get/mycoursev2",
+            "/get/mycourse",
+            "/get/get_all_purchases?item_type=10"
         )
         var courses = emptyList<JSONObject>()
         for (path in candidates) {
@@ -153,7 +142,7 @@ object AppxApi {
             }
         }
 
-        val courseList = request("/get/mycoursev2?userid=${encode(userId(token()))}")
+        val courseList = request("/get/mycoursev2")
         var folderWise = false
         for (i in 0 until courseList.length()) {
             val c = courseList.optJSONObject(i) ?: continue
