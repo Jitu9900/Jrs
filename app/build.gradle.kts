@@ -28,11 +28,6 @@ android {
             signingConfig = signingConfigs.getByName("debug")
             isDebuggable = false
             isJniDebuggable = false
-            signingConfig?.let {
-                enableV1Signing = true
-                enableV2Signing = true
-                enableV3Signing = true
-            }
         }
     }
 
