@@ -3,9 +3,6 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-val jrsApiToken = (System.getenv("JRS_API_TOKEN") ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
-val jrsUserId = (System.getenv("JRS_USER_ID") ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
-
 android {
     namespace = "com.jrs.courseapp"
     compileSdk = 34
@@ -15,8 +12,6 @@ android {
     }
 
     defaultConfig {
-        buildConfigField("String", "JRS_API_TOKEN", "\"$jrsApiToken\"")
-        buildConfigField("String", "JRS_USER_ID", "\"$jrsUserId\"")
         applicationId = "com.jrs.courseapp"
         minSdk = 24
         targetSdk = 34
