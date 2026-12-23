@@ -21,7 +21,6 @@ import java.util.concurrent.TimeUnit
 import java.util.regex.Pattern
 
 object AppConfig {
-    const val REPO_API_URL = "https://api.github.com/repos/Jitu9900/courses-txt/contents"
     const val USER_AGENT = "Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36"
     const val REFERER = "https://player.akamai.net.in/"
     val STREAM_HEADERS = mapOf(
@@ -308,37 +307,26 @@ object CourseCache {
                 val cached = getCachedCatalog(context)
                 if (cached != null && isCatalogFresh(context)) return@withContext cached
             }
-            val request = Request.Builder()
-                .url(AppConfig.REPO_API_URL)
-                .header("Accept", "application/vnd.github+json")
-                .header("User-Agent", AppConfig.USER_AGENT)
-                .build()
-            httpClient.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) error("Course service returned HTTP ${response.code}")
-                val array = JSONArray(response.body?.string().orEmpty())
-                val found = mutableListOf<CourseRepoFile>()
+            try {
+                val sorted = AppxApi.fetchCatalog(context)
                 val saveArr = JSONArray()
-                for (i in 0 until array.length()) {
-                    val item = array.getJSONObject(i)
-                    val name = item.optString("name")
-                    val url = item.optString("download_url")
-                    if (name.endsWith(".txt", true) && url.startsWith("https://")) {
-                        found.add(CourseRepoFile(name, url))
-                    }
-                }
-                val sorted = found.sortedBy { it.name.lowercase(Locale.ROOT) }
                 sorted.forEach {
                     saveArr.put(org.json.JSONObject().put("name", it.name).put("url", it.downloadUrl))
                 }
                 runCatching { catalogFile(context).writeText(saveArr.toString()) }
                 catalogFetchedAt = System.currentTimeMillis()
                 memoryCatalog["main"] = sorted
+                EventLogger.log(context, "catalog_loaded", "courses=${sorted.size}")
                 sorted
+            } catch (e: Exception) {
+                EventLogger.log(context, "catalog_error", "Appx catalog request failed", e)
+                throw e
             }
         }
 
     fun getCachedCourse(context: Context, courseName: String, rawUrl: String): ParsedCourse? {
         memoryCourses[rawUrl]?.let { return it }
+        if (rawUrl.startsWith("appx://")) return null
         return try {
             val file = courseFile(context, rawUrl)
             if (!file.exists() || file.length() == 0L) return null
@@ -362,6 +350,17 @@ object CourseCache {
         if (!force) {
             val cached = getCachedCourse(context, courseName, rawUrl)
             if (isCourseFresh(cached)) return@withContext cached!!
+        }
+        if (rawUrl.startsWith("appx://")) {
+            try {
+                val parsed = AppxApi.fetchCourseMetadata(courseName, rawUrl)
+                memoryCourses[rawUrl] = parsed
+                EventLogger.log(context, "course_loaded", "course=$courseName items=${parsed.items.size}")
+                return@withContext parsed
+            } catch (e: Exception) {
+                EventLogger.log(context, "course_error", "course=$courseName", e)
+                throw e
+            }
         }
         val req = Request.Builder()
             .url(rawUrl)
