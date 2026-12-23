@@ -1,0 +1,4 @@
+project_id = "byzvhfziaypovfeziwzl"
+
+[functions.appx-proxy]
+verify_jwt = false
