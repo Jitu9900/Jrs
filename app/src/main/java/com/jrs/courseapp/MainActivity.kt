@@ -448,6 +448,7 @@ class MainActivity : AppCompatActivity() {
                 renderCourses()
                 startBackgroundPreload(found)
             } catch (e: Exception) {
+                EventLogger.log(this@MainActivity, "catalog_ui_error", "Course sync failed", e)
                 progress.visibility = View.GONE
                 statusText.text = if (courses.isNotEmpty()) {
                     "Showing cached library • ${e.message ?: "Offline"}"
