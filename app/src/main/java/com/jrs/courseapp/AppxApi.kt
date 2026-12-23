@@ -182,19 +182,12 @@ object AppxApi {
             }
         }
 
-        val courseList = request("/get/mycoursev2")
-        var folderWise = false
-        for (i in 0 until courseList.length()) {
-            val c = courseList.optJSONObject(i) ?: continue
-            if (c.optString("id") == courseId) {
-                folderWise = c.optString("folder_wise_course") == "1"
-                break
-            }
-            val nested = c.optJSONArray("coursedt")
-            if (nested != null) for (j in 0 until nested.length()) {
-                val n = nested.optJSONObject(j) ?: continue
-                if (n.optString("id") == courseId) folderWise = n.optString("folder_wise_course") == "1"
-            }
+        // Match the official Android flow: fetch the selected course record,
+        // then load its folder contents from folder_contentsv3.
+        val courseDetails = request("/get/coursenew_by_idv2?id=${encode(courseId)}")
+        val folderWise = (0 until courseDetails.length()).any { i ->
+            val item = courseDetails.optJSONObject(i) ?: return@any false
+            item.optString("id") == courseId && item.optString("folder_wise_course") == "1"
         }
 
         if (!folderWise) {
